@@ -26,13 +26,13 @@ Version 0.1. Written and tested on macOS with Python 3.13.
 | Pi | `~/.pi/agent/sessions/**/*.jsonl` | written from Pi's documentation, no install available to test against |
 | Hermes | no fixed location | generic JSON/JSONL/text handling only, point it at an export with `--path` |
 
-The CI workflow runs the tests on Python 3.10 to 3.13 on Linux and macOS, but it has not run yet:
-only 3.13 on macOS has been run by hand. Windows is untested.
+CI runs the tests on Python 3.10 to 3.13 on Linux and macOS, and a job with TruffleHog installed.
+All of them pass. By hand I have only run Python 3.13 on macOS. Windows is untested.
 
 ## Install
 
 ```sh
-git clone <repository url>
+git clone https://github.com/anand24mishra/agenttraceguard.git
 cd agenttraceguard
 python3 -m venv .venv && .venv/bin/pip install -e .
 ```
@@ -57,31 +57,35 @@ Results go to `~/.agenttraceguard` (directory mode 0700, files 0600), or whereve
 `AGENTTRACEGUARD_HOME` points. The scan results hold counts, categories and locations, never the
 values themselves.
 
-Output from the synthetic session in `examples/` (nothing in it is real):
+Output from the synthetic session in `examples/` (nothing in it is real), run with
+`--no-trufflehog` so you get the same numbers without installing anything:
 
 ```
-$ agenttraceguard scan --agent claude --path examples/claude-projects
+$ agenttraceguard scan --agent claude --path examples/claude-projects --no-trufflehog
 sessions scanned     1  (1 files, 5.0 KB)
 unique findings      13
 total occurrences    24
-  critical           4 unique
-  high               4 unique
+  critical           5 unique
+  high               3 unique
   medium             5 unique
 placeholders ignored 0
 false positives      1
-trufflehog           6 unique (5 also found natively, 0 only trufflehog, 1 not located)
 
-$ agenttraceguard redact --agent claude --input examples/claude-projects --output ./sanitized
+$ agenttraceguard redact --agent claude --input examples/claude-projects --output ./sanitized --no-trufflehog
 sessions redacted    1  (1 files)
 replacements made    21
 originals unchanged  True
 
-$ agenttraceguard verify --path ./sanitized
+$ agenttraceguard verify --path ./sanitized --no-trufflehog
 unredacted findings       0 occurrences, 0 unique
 flagged for review        3 occurrences
-trufflehog remaining      0 unique (+0 in fields this tool skips)
 no findings remain. This is a regression check, not a guarantee (docs/limitations.md).
 ```
+
+With TruffleHog installed and `--no-trufflehog` left off, a few findings are re-labelled by what it
+reports, so the severity split and the extra "trufflehog" line in the summary differ. The redacted
+output can differ slightly too: in this example the database URL placeholder stops before the
+`/orders` database name when TruffleHog is on, and covers the whole URL when it is off.
 
 `examples/sanitized/` holds the redacted version of that session so you can read the result
 without running anything.
