@@ -133,6 +133,10 @@ def cmd_redact(args: argparse.Namespace) -> int:
     for category, count in sorted(info["unique_placeholders_by_category"].items()):
         print(f"  {category:<18} {count} distinct placeholders")
     print(f"originals unchanged  {info['originals_unchanged']}")
+    attachments = result.get("attachments", {})
+    if attachments.get("unique") and not args.strict:
+        print(f"note: {attachments['unique']} embedded images/documents ({human_size(attachments['unique_bytes'])}) "
+              "were not inspected and remain in the copies; use --strict to replace them")
     print(f"\nsanitized copies: {tilde(Path(args.output).expanduser())}  (mode 0600, not verified safe: run `verify`)")
     print(f"redaction summary: {tilde(target)}")
     return 0
@@ -153,7 +157,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     print(f"placeholders present      {sum(info['placeholders_present'].values())}")
     print(f"lines that are not JSON   {info['invalid_json_lines']}")
     if info["trufflehog_unique_remaining"] is not None:
-        print(f"trufflehog remaining      {info['trufflehog_unique_remaining']} unique")
+        print(f"trufflehog remaining      {info['trufflehog_unique_remaining']} unique "
+              f"(+{info['trufflehog_in_unscanned_fields']} in fields this tool skips)")
     if info["file_name_findings"]:
         print(f"file names with findings  {info['file_name_findings']}")
     print(f"\nverification summary: {tilde(path)}")

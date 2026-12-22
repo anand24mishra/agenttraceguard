@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from .adapters import discover_sessions
+from .adapters import KNOWN, discover_sessions
 from .audit import scan_sessions
 from .detectors import trufflehog
 from .detectors.engine import Scanner
@@ -12,6 +12,10 @@ from .reader import ENCODING
 from .results import Registry
 
 PLACEHOLDER = re.compile(r"\[REDACTED_([A-Z_]+?)_\d{3}\]")
+
+
+def _located(summary: dict) -> int:
+    return summary.get("also_found_by_native", 0) + summary.get("only_trufflehog", 0)
 
 
 def count_placeholders(files: list[Path]) -> Counter:
@@ -25,6 +29,16 @@ def count_placeholders(files: list[Path]) -> Counter:
     return found
 
 
+def _sessions(path: Path) -> list:
+    """Sanitized output from `redact` keeps one folder per agent; use that agent's own rules for it."""
+    sessions = []
+    if path.is_dir():
+        for agent in KNOWN:
+            if (path / agent).is_dir():
+                sessions += discover_sessions([agent], paths=[path / agent])
+    return sessions or discover_sessions(paths=[path])
+
+
 def verify_path(path: Path, strict: bool = False, use_trufflehog: bool = True) -> dict:
     """Rescan sanitized output with the same detectors, plus TruffleHog if available.
 
@@ -32,7 +46,7 @@ def verify_path(path: Path, strict: bool = False, use_trufflehog: bool = True) -
     redaction, so anything they cannot see is invisible here too. TruffleHog is the only
     independent opinion in the loop.
     """
-    sessions = discover_sessions(paths=[path])
+    sessions = _sessions(path)
     files = [f for s in sessions for f in s.files]
     registry, scanner = Registry(), Scanner(strict=strict)
 
@@ -64,6 +78,9 @@ def verify_path(path: Path, strict: bool = False, use_trufflehog: bool = True) -
         "file_name_findings": dict(name_hits),
         "placeholders_present": dict(count_placeholders(files)),
         "invalid_json_lines": result["totals"]["malformed_lines"],
-        "trufflehog_unique_remaining": result["trufflehog"].get("unique", None) if external else None,
+        # Only values TruffleHog reported inside strings this tool reads count against the output.
+        # The rest sit in fields it skips on purpose (signatures, encrypted reasoning, attachments).
+        "trufflehog_unique_remaining": _located(result["trufflehog"]) if external else None,
+        "trufflehog_in_unscanned_fields": result["trufflehog"].get("not_located_in_scanned_strings") if external else None,
     }
     return result

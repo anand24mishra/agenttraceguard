@@ -18,6 +18,7 @@ UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 HEX = re.compile(r"[0-9a-fA-F]{28,}")
 INTEGRITY = re.compile(r"sha(?:1|256|384|512)-", re.IGNORECASE)
 SLUG = re.compile(r"[a-z0-9]+(?:[\-_][a-z0-9]+){2,}")
+TOKEN_EDGE = re.compile(r"[A-Za-z0-9_\-.+=]")
 TOOL_ID = re.compile(r"(?:toolu|srvtoolu|msg|req|call|resp)_", re.IGNORECASE)
 CAPS_SEGMENT = re.compile(r"(?:^|[_\-])[A-Z]{4,}(?=[_\-]|$)")
 MAX_TOKEN = 256
@@ -67,6 +68,12 @@ def entropy_hits(text: str) -> list[Hit]:
                 continue
             if re.match(r"\.[A-Za-z0-9]{1,5}\b", text[end : end + 7]):
                 status, reason = "false_positive", "file_name"
+        if status == "suspected":
+            # A dot or dash can split one opaque token into pieces; redact the whole thing, not a fragment.
+            while start and TOKEN_EDGE.match(text[start - 1]):
+                start -= 1
+            while end < len(text) and TOKEN_EDGE.match(text[end]):
+                end += 1
         hits.append(Hit(start, end, "HIGH_ENTROPY", "high-entropy-string", "medium", status,
-                        match.group(), reason=reason, priority=10))
+                        text[start:end], reason=reason, priority=10))
     return hits

@@ -32,6 +32,8 @@ class PiAdapter(Adapter):
         field = keys[-1] if keys else ""
         if "arguments" in keys:
             return "tool_input"
+        if keys[-1:] == ["data"] and "content" in keys:
+            return "attachment"
         if role == "bashExecution":
             return "tool_input" if field == "command" else "tool_output" if field == "output" else "meta"
         if role == "toolResult" and "content" in keys:

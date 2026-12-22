@@ -66,7 +66,11 @@ def redact_sessions(
             with open(scratch, "w", **ENCODING) as handle:
                 os.chmod(scratch, 0o600)
                 stats = process_file(file, adapter, session.session_id, scanner, registry, redactor.apply, handle)
-            parts = [redactor.scrub_name(p) for p in (session.agent, *relative.parts)]
+            if scanner.strict:
+                folders = [redactor.alias_dir(p) for p in relative.parts[:-1]]
+            else:
+                folders = [redactor.scrub_name(p) for p in relative.parts[:-1]]
+            parts = [session.agent, *folders, redactor.scrub_name(relative.parts[-1])]
             destination = output.joinpath(*parts)
             _private_dir(destination.parent)
             shutil.move(scratch, destination)

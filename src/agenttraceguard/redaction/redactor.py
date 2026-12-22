@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 from ..detectors.engine import resolve
@@ -19,6 +20,7 @@ class Redactor:
         self.replacements: Counter[str] = Counter()
         self.usernames: set[str] = set()
         self._user_numbers: dict[str, int] = {}
+        self._dir_numbers: dict[str, int] = {}
 
     def placeholder(self, hit: Hit) -> str:
         key = (hit.category, hit.norm)
@@ -41,9 +43,21 @@ class Redactor:
         return dict(self._per_category)
 
     def scrub_name(self, name: str) -> str:
-        """Remove known usernames from a file or directory name."""
+        """Remove known usernames from a file or directory name.
+
+        Whole tokens only, and never very short ones: a stray one-letter "username" taken from
+        text like /home/a/ would otherwise rewrite every "a" in every file name.
+        """
         for user in sorted(self.usernames, key=len, reverse=True):
-            if user in name:
+            if len(user) < 3:
+                continue
+            pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(user)}(?![A-Za-z0-9])")
+            if pattern.search(name):
                 number = self._user_numbers.setdefault(user, len(self._user_numbers) + 1)
-                name = name.replace(user, f"REDACTED_USER_{number:03d}")
+                name = pattern.sub(f"REDACTED_USER_{number:03d}", name)
         return name
+
+    def alias_dir(self, name: str) -> str:
+        """Strict mode: project directory names often carry project and personal names."""
+        number = self._dir_numbers.setdefault(name, len(self._dir_numbers) + 1)
+        return f"REDACTED_DIR_{number:03d}"

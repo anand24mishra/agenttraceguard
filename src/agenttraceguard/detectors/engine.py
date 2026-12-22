@@ -5,7 +5,7 @@ from bisect import bisect_left, insort
 
 from ..models import Hit
 from .trufflehog import category_for
-from .code import CODE_KINDS, code_block_hit, command_output_hit
+from .code import CODE_KINDS, attachment_hit, code_block_hit, command_output_hit
 from .contextual import email_hits, env_hits, identity_key_hit, path_hits, phone_hits, repo_url_hits
 from .encoded import encoded_hits
 from .entropy import entropy_hits
@@ -13,6 +13,7 @@ from .patterns import assignment_hits, key_category, pattern_hits
 from .values import credential_value_problem, PLACEHOLDER_REASONS
 
 MIN_LENGTH = 6
+MIN_ATTACHMENT = 512
 SECRET_KEY = re.compile(
     r"(?:^|_)(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|apikey|access_?key|private_?key|"
     r"authorization|credentials?|bearer|cookie|client_?secret)(?:$|_)|(?:^|_)auth$"
@@ -97,6 +98,8 @@ class Scanner:
         """Hits for one string. `sensitive` marks output of a command that prints secrets (env, cat .env...)."""
         if len(text) < MIN_LENGTH:
             return []
+        if kind == "attachment" or (text.startswith("data:") and ";base64," in text[:64]):
+            return [attachment_hit(text, self.strict)] if len(text) >= MIN_ATTACHMENT else []
         if len(text) <= 64 and BENIGN_ID.fullmatch(text):
             # Trace-internal ids are noise, unless the key says they identify an account or device.
             hit = identity_key_hit(key, text) if key else None

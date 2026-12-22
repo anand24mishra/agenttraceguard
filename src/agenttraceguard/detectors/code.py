@@ -46,3 +46,10 @@ def command_output_hit(text: str, strict: bool) -> Hit | None:
     digest = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
     return Hit(0, len(text), "COMMAND_OUTPUT", "sensitive-command-output", "high", "suspected" if strict else "review",
                text, norm=digest, reason="needs_manual_review", priority=1001)
+
+
+def attachment_hit(text: str, strict: bool) -> Hit:
+    """Embedded images and documents. They cannot be read, so they can only be counted or removed."""
+    digest = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    return Hit(0, len(text), "ATTACHMENT", "embedded-attachment", "medium", "suspected" if strict else "review",
+               text, norm=digest, reason="not_inspected", priority=1000)

@@ -126,7 +126,7 @@ def path_hits(text: str, strict: bool) -> list[Hit]:
                 start = match.start()
             if strict and regex is not ENCODED_HOME:
                 end = start + len(match.group(0)) + len(PATH_TAIL.match(text, end).group(0))
-            generic = user.lower() in GENERIC_USERS or user[0] in "$<{%~"
+            generic = user.lower() in GENERIC_USERS or user[0] in "$<{%~" or user.startswith("REDACTED")
             norm = text[start:end] if strict and regex is not ENCODED_HOME else user
             hits.append(Hit(start, end, "LOCAL_PATH", "local-path-username", "medium",
                             "placeholder" if generic else "confirmed", text[start:end], norm=norm,

@@ -72,7 +72,8 @@ def credential_value_problem(value: str, min_length: int = 8) -> str | None:
         return "number"
     if value.startswith(("/", "./", "~/", "-", "http://localhost")):
         return "path_or_flag"
-    if CODE_REFERENCE.match(value):
+    # Attribute access is short; a long dotted string is far more likely to be an opaque token.
+    if len(value) < 64 and CODE_REFERENCE.match(value):
         return "code_reference"
     if len(value) < 48 and ENV_NAME.fullmatch(value):
         return "env_var_name"

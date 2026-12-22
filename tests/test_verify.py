@@ -63,3 +63,16 @@ def test_trufflehog_is_an_independent_check_on_sanitized_output(tmp_path):
     write_jsonl(tmp_path / "out" / "s.jsonl", [{"a": "postgres connection [REDACTED_DATABASE_URL_001] ok"}])
     result = verify_path(tmp_path / "out")
     assert result["verification"]["trufflehog_unique_remaining"] == 0
+
+
+def test_verify_uses_the_agent_rules_for_agent_folders(tmp_path):
+    noisy = syn.high_entropy("img") * 20
+    write_jsonl(tmp_path / "out" / "claude" / "proj" / "s.jsonl", [{"type": "user", "message": {"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": noisy}}]}}])
+    info = verify_path(tmp_path / "out", use_trufflehog=False)["verification"]
+    assert info["unredacted_occurrences"] == 0 and info["flagged_for_review_occurrences"] == 1
+
+
+def test_redaction_placeholders_in_names_are_not_reported_as_usernames(tmp_path):
+    write_jsonl(tmp_path / "out" / "claude" / "-Users-REDACTED_USER_001-work" / "s.jsonl", [{"a": "hello there"}])
+    assert verify_path(tmp_path / "out", use_trufflehog=False)["verification"]["file_name_findings"] == {}

@@ -155,7 +155,7 @@ def test_strict_mode_redacts_source_blocks_and_full_paths(tmp_path):
     redact(source, tmp_path / "default", agent="claude")
     redact(source, tmp_path / "strict", strict=True, agent="claude")
     default = (tmp_path / "default" / "claude" / "proj" / "s.jsonl").read_text()
-    strict = (tmp_path / "strict" / "claude" / "proj" / "s.jsonl").read_text()
+    strict = (tmp_path / "strict" / "claude" / "REDACTED_DIR_001" / "s.jsonl").read_text()
     assert "class A:" in default and "/work/ledger/core.py" in default
     assert "class A:" not in strict and "[REDACTED_PRIVATE_CODE_001]" in strict
     assert "ledger" not in strict
@@ -167,3 +167,36 @@ def test_dry_numbering_is_per_run_not_global(tmp_path):
     redact(source, tmp_path / "out1")
     texts = [r["x"] for r in read_records(tmp_path / "out1" / "generic" / "a.jsonl")]
     assert texts == ["mail [REDACTED_EMAIL_001]", "mail [REDACTED_EMAIL_002]"]
+
+
+def test_short_usernames_do_not_rewrite_file_names(tmp_path):
+    source = tmp_path / "in"
+    write_jsonl(source / "proj" / "abcd-a-4a1f.jsonl", [{"cmd": "cd /home/a/work && ls", "t": "see /Users/priya.nair/x"}])
+    redact(source, tmp_path / "out", agent="claude")
+    names = [p.name for p in (tmp_path / "out").rglob("*.jsonl")]
+    assert names == ["abcd-a-4a1f.jsonl"]
+    assert "/home/a" not in next((tmp_path / "out").rglob("*.jsonl")).read_text()
+
+
+def test_images_are_flagged_by_default_and_replaced_in_strict_mode(tmp_path):
+    image = base64.b64encode(bytes(range(256)) * 8).decode()
+    source = tmp_path / "in"
+    write_jsonl(source / "proj" / "s.jsonl", [{"type": "user", "message": {"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": image}}]}}])
+    result = redact(source, tmp_path / "default", agent="claude")
+    assert image in next((tmp_path / "default").rglob("s.jsonl")).read_text()
+    assert result["findings"]["occurrences_by_category"] == {"ATTACHMENT": 1}
+    redact(source, tmp_path / "strict", strict=True, agent="claude")
+    strict = next((tmp_path / "strict").rglob("s.jsonl")).read_text()
+    assert image not in strict and "[REDACTED_ATTACHMENT_001]" in strict
+    assert '"media_type":"image/png"' in strict
+
+
+def test_dotted_opaque_token_is_redacted_whole(tmp_path):
+    head, tail = syn.high_entropy("dh")[:30], syn.high_entropy("dt")
+    token = f"{head}.{tail}"
+    source = tmp_path / "in"
+    write_jsonl(source / "s.jsonl", [{"out": f'login: {{"token":"{token}",\n"x":1}}'}])
+    redact(source, tmp_path / "out")
+    text = (tmp_path / "out" / "generic" / "s.jsonl").read_text()
+    assert head not in text and tail not in text

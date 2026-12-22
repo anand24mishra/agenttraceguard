@@ -8,7 +8,7 @@ CREDENTIAL_CATEGORIES = [
     "PASSWORD", "PRIVATE_KEY", "COOKIE", "HIGH_ENTROPY",
 ]
 PERSONAL_CATEGORIES = ["EMAIL", "PHONE", "ACCOUNT_ID"]
-OTHER_CATEGORIES = ["LOCAL_PATH", "REPO_URL", "ENV_VALUE", "COMMAND_OUTPUT", "PRIVATE_CODE"]
+OTHER_CATEGORIES = ["LOCAL_PATH", "REPO_URL", "ENV_VALUE", "COMMAND_OUTPUT", "PRIVATE_CODE", "ATTACHMENT"]
 SEVERITIES = ["critical", "high", "medium", "low"]
 
 LIMITATIONS = """\
@@ -21,6 +21,8 @@ LIMITATIONS = """\
 - The post-redaction check reuses the same detectors, so it cannot see what they cannot see. TruffleHog,
   when present, is the only independent opinion. Sanitized logs are not guaranteed safe to publish;
   read a sample before sharing.
+- Embedded images and documents (screenshots, PDFs) cannot be read. They are counted and, in strict
+  mode, replaced; otherwise they stay in the sanitized copy untouched.
 - Free-text personal information (names, addresses, project and company names) is not detected.
 """
 
@@ -114,6 +116,15 @@ def build_markdown(scan: dict, redact: dict | None = None, verify: dict | None =
             f"{_size(code['unique_bytes'])} in total, flagged for manual review. This counts every "
             "multi-line code listing in tool output, file writes and prompts; it is an upper bound on "
             "proprietary code, not a measurement of it.",
+            "",
+        ]
+
+    attach = scan.get("attachments", {})
+    if attach.get("unique"):
+        lines += [
+            f"Embedded images or documents: {_n(attach['unique'])} distinct attachments, "
+            f"{_size(attach['unique_bytes'])} of base64. Their contents were not inspected. They stay in "
+            "the sanitized copy unless strict mode is used.",
             "",
         ]
 
