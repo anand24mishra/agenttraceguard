@@ -15,6 +15,7 @@ from .detectors import trufflehog
 from .detectors.engine import Scanner
 from .redaction import Redactor, UnsafeOutput, redact_sessions
 from .results import Registry
+from .verify import verify_path
 from .storage import state_dir, write_json
 
 
@@ -131,6 +132,33 @@ def cmd_redact(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    target = Path(args.path).expanduser()
+    if not target.exists():
+        print(f"{target} does not exist", file=sys.stderr)
+        return 1
+    result = verify_path(target, strict=args.strict, use_trufflehog=not args.no_trufflehog)
+    info = result["verification"]
+    path = state_dir(args.state_dir) / "verify.json"
+    write_json(path, result)
+    print(f"files rescanned           {info['files']}")
+    print(f"unredacted findings       {info['unredacted_occurrences']} occurrences, {info['unredacted_unique']} unique")
+    print(f"flagged for review        {info['flagged_for_review_occurrences']} occurrences")
+    print(f"placeholders present      {sum(info['placeholders_present'].values())}")
+    print(f"lines that are not JSON   {info['invalid_json_lines']}")
+    if info["trufflehog_unique_remaining"] is not None:
+        print(f"trufflehog remaining      {info['trufflehog_unique_remaining']} unique")
+    if info["file_name_findings"]:
+        print(f"file names with findings  {info['file_name_findings']}")
+    print(f"\nverification summary: {tilde(path)}")
+    clean = not info["unredacted_occurrences"] and not info["trufflehog_unique_remaining"] and not info["file_name_findings"]
+    if clean:
+        print("no findings remain. This is a regression check, not a guarantee (docs/limitations.md).")
+    else:
+        print("findings remain; see the summary file", file=sys.stderr)
+    return 0 if clean else 1
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     sessions = select_sessions(args)
     if not sessions:
@@ -180,6 +208,13 @@ def build_parser() -> argparse.ArgumentParser:
     redact.add_argument("--no-trufflehog", action="store_true")
     redact.add_argument("--state-dir")
     redact.set_defaults(func=cmd_redact)
+
+    verify = sub.add_parser("verify", help="rescan sanitized output and report what remains")
+    verify.add_argument("--path", required=True, help="directory or file of sanitized logs")
+    verify.add_argument("--strict", action="store_true")
+    verify.add_argument("--no-trufflehog", action="store_true")
+    verify.add_argument("--state-dir")
+    verify.set_defaults(func=cmd_verify)
     return parser
 
 
