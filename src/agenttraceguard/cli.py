@@ -11,6 +11,7 @@ from fnmatch import fnmatch
 
 from .adapters import AGENT_CHOICES, KNOWN, discover_sessions, get_adapter
 from .audit import scan_sessions
+from .detectors import trufflehog
 from .detectors.engine import Scanner
 from .results import Registry
 from .storage import state_dir, write_json
@@ -80,6 +81,26 @@ def print_summary(result: dict) -> None:
     ignored = result["ignored"]
     print(f"placeholders ignored {ignored['placeholder']['occurrences']}")
     print(f"false positives      {ignored['false_positive']['occurrences']}")
+    th = result.get("trufflehog", {})
+    if th.get("ran"):
+        print(f"trufflehog           {th['unique']} unique ({th['also_found_by_native']} also found natively, "
+              f"{th['only_trufflehog']} only trufflehog, {th['not_located_in_scanned_strings']} not located)")
+
+
+def run_trufflehog(args, sessions, registry, scanner):
+    if args.no_trufflehog:
+        return None
+    binary = trufflehog.find_binary()
+    if not binary:
+        print("trufflehog not found on PATH; continuing with built-in detectors only", file=sys.stderr)
+        return None
+    files = [f for s in sessions for f in s.files]
+    print(f"running trufflehog (verification off) over {len(files)} files...", file=sys.stderr)
+    external = trufflehog.run(binary, files, registry.fingerprint)
+    if external.error:
+        print(f"warning: {external.error}", file=sys.stderr)
+    scanner.add_literals(external.literals)
+    return external
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
@@ -88,7 +109,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("no sessions found; use --path to point at a directory of logs", file=sys.stderr)
         return 1
     registry = Registry()
-    result = scan_sessions(sessions, Scanner(strict=args.strict), registry)
+    scanner = Scanner(strict=args.strict)
+    external = run_trufflehog(args, sessions, registry, scanner)
+    result = scan_sessions(sessions, scanner, registry, external)
     target = state_dir(args.state_dir) / "scan.json"
     write_json(target, result)
     print_summary(result)
@@ -114,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--path", action="append", default=[], help="scan this file or directory instead of discovered sessions")
     scan.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="skip sessions whose path matches")
     scan.add_argument("--strict", action="store_true", help="flag more aggressively (private code, full paths)")
+    scan.add_argument("--no-trufflehog", action="store_true", help="skip the TruffleHog pass even if installed")
     scan.add_argument("--state-dir", help="where to write scan.json (default ~/.agenttraceguard)")
     scan.set_defaults(func=cmd_scan)
     return parser

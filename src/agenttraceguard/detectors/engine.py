@@ -4,6 +4,7 @@ import re
 from bisect import bisect_left, insort
 
 from ..models import Hit
+from .trufflehog import category_for
 from .encoded import encoded_hits
 from .entropy import entropy_hits
 from .patterns import assignment_hits, pattern_hits
@@ -71,6 +72,17 @@ class Scanner:
         # Traces repeat earlier messages in every API request, so long strings recur.
         self._cache: dict[tuple[str, str], list[Hit]] = {}
         self._cached_chars = 0
+        self._literals: dict[str, str] = {}
+        self._literal_pattern: re.Pattern | None = None
+        self.literals_seen: dict[str, bool] = {}  # value -> also matched by a native detector
+
+    def add_literals(self, literals: dict[str, str]) -> None:
+        """Exact values reported by an external scanner, matched anywhere they occur."""
+        self._literals = literals
+        self._cache.clear()
+        if literals:
+            ordered = sorted(literals, key=len, reverse=True)
+            self._literal_pattern = re.compile("|".join(re.escape(v) for v in ordered))
 
     def _inner(self, text: str) -> list[Hit]:
         lowered = text.lower()
@@ -102,4 +114,20 @@ class Scanner:
             hit = key_context_hit(key, text)
             if hit:
                 hits.append(hit)
+        if self._literal_pattern:
+            hits += self._literal_hits(text, hits)
         return resolve(hits)
+
+    def _literal_hits(self, text: str, native: list[Hit]) -> list[Hit]:
+        found = []
+        for match in self._literal_pattern.finditer(text):
+            value = match.group()
+            detector = self._literals[value]
+            hit = Hit(*match.span(), category_for(detector), f"trufflehog:{detector}", "high", "confirmed", value,
+                      priority=100, engine="trufflehog")
+            overlapping = [n for n in native if n.actionable and n.start < hit.end and hit.start < n.end]
+            for other in overlapping:
+                other.engine = hit.engine = "both"
+            self.literals_seen[value] = self.literals_seen.get(value, False) or bool(overlapping)
+            found.append(hit)
+        return found

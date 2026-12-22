@@ -53,7 +53,7 @@ def jwt(seed="jwt") -> str:
 
 
 def database_url(seed="db") -> str:
-    return f"postgres://svc_app:{_chars(seed, 16)}@db.internal.example.net:5432/orders"
+    return f"postgres://svc_app:{_chars(seed, 16)}@db01.corp.internal:5432/orders"
 
 
 def private_key(seed="pk") -> str:

@@ -7,13 +7,16 @@ from datetime import datetime, timezone
 from . import __version__
 from .adapters import Session, get_adapter
 from .detectors.engine import Scanner
+from .detectors.trufflehog import TruffleResult
 from .processor import FileStats, process_file
 from .results import Registry
 
 SEVERITY_ORDER = ["critical", "high", "medium", "low"]
 
 
-def scan_sessions(sessions: list[Session], scanner: Scanner, registry: Registry) -> dict:
+def scan_sessions(
+    sessions: list[Session], scanner: Scanner, registry: Registry, trufflehog: TruffleResult | None = None
+) -> dict:
     """Scan every file of every session and return a JSON-safe summary (no secret values)."""
     started = time.perf_counter()
     totals = FileStats()
@@ -29,7 +32,31 @@ def scan_sessions(sessions: list[Session], scanner: Scanner, registry: Registry)
             setattr(totals, name, getattr(totals, name) + getattr(session_stats, name))
         per_session.append((session, session_stats))
     elapsed = time.perf_counter() - started
-    return summarise(sessions, per_session, totals, registry, elapsed, scanner.strict)
+    result = summarise(sessions, per_session, totals, registry, elapsed, scanner.strict)
+    result["trufflehog"] = trufflehog_summary(trufflehog, scanner, registry)
+    return result
+
+
+def trufflehog_summary(th: TruffleResult | None, scanner: Scanner, registry: Registry) -> dict:
+    if th is None:
+        return {"ran": False}
+    located = {registry.fingerprint(v): agreed for v, agreed in scanner.literals_seen.items()}
+    reported = set(th.unique)
+    located_reported = reported & set(located)
+    return {
+        "ran": not th.error,
+        "error": th.error,
+        "version": th.version,
+        "network_denied_by_os": th.network_denied,
+        "seconds": th.seconds,
+        "detections": th.detections,
+        "unique": len(reported),
+        "by_detector": dict(th.by_detector.most_common()),
+        "also_found_by_native": sum(1 for fp in located_reported if located[fp]),
+        "only_trufflehog": sum(1 for fp in located_reported if not located[fp]),
+        "placeholder_or_too_short": len(reported & th.skipped),
+        "not_located_in_scanned_strings": len(reported - set(located) - th.skipped),
+    }
 
 
 def summarise(sessions, per_session, totals: FileStats, registry: Registry, elapsed: float, strict: bool) -> dict:
@@ -87,6 +114,7 @@ def summarise(sessions, per_session, totals: FileStats, registry: Registry, elap
             "unique_by_category": dict(unique_by_category),
             "unique_by_severity": {s: unique_by_severity.get(s, 0) for s in SEVERITY_ORDER},
             "unique_by_status": dict(unique_by_status),
+            "unique_by_engine": dict(Counter("both" if "both" in g.engines else "+".join(sorted(g.engines)) for g in groups)),
         },
         "agents": dict(agents),
         "ignored": {
