@@ -155,11 +155,13 @@ class Scanner:
         for match in self._literal_pattern.finditer(text):
             value = match.group()
             detector = self._literals[value]
-            hit = Hit(*match.span(), category_for(detector), f"trufflehog:{detector}", "high", "confirmed", value,
+            # An unverified TruffleHog match is only "suspected" until a native detector agrees.
+            hit = Hit(*match.span(), category_for(detector), f"trufflehog:{detector}", "high", "suspected", value,
                       priority=100, engine="trufflehog")
             overlapping = [n for n in native if n.actionable and n.start < hit.end and hit.start < n.end]
             for other in overlapping:
                 other.engine = hit.engine = "both"
+                hit.status = "confirmed"
             self.literals_seen[value] = self.literals_seen.get(value, False) or bool(overlapping)
             found.append(hit)
         return found

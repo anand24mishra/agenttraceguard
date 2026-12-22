@@ -19,8 +19,8 @@ def test_literals_are_matched_anywhere_and_flagged_as_agreement():
     scanner.add_literals({only_th: "Custom", agreed: "Github"})
     hits = [h for h in scanner.scan(f"a {only_th} b {agreed} c") if h.actionable]
     by_value = {h.value: h for h in hits}
-    assert by_value[only_th].engine == "trufflehog"
-    assert by_value[agreed].engine == "both"
+    assert by_value[only_th].engine == "trufflehog" and by_value[only_th].status == "suspected"
+    assert by_value[agreed].engine == "both" and by_value[agreed].status == "confirmed"
     assert scanner.literals_seen == {only_th: False, agreed: True}
 
 
