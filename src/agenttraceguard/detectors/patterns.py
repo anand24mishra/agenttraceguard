@@ -155,7 +155,7 @@ RULES: list[Rule] = [
          _rx(r"\bbearer\s+([A-Za-z0-9._~+/=\-]{20,})", re.IGNORECASE), ("bearer ",), group=1,
          status="suspected", priority=60, validate=_credential),
     Rule("api-key-header", "API_KEY", "high",
-         _rx(r"\b(?:x-api-key|x-auth-token|api-key|apikey)" + ASSIGN_QUOTE + r"\s*[:=]\s*" + ASSIGN_QUOTE
+         _rx(r"\b(?:x-api-key|x-auth-token|api-key|apikey)" + ASSIGN_QUOTE + r"[ \t]*[:=][ \t]*" + ASSIGN_QUOTE
              + r"([A-Za-z0-9._~+/=\-]{16,})", re.IGNORECASE),
          ("x-api-key", "x-auth-token", "api-key", "apikey"), group=1, status="suspected", priority=55,
          validate=_credential),
@@ -170,7 +170,7 @@ RULES: list[Rule] = [
          ("password", "passwd", "pwd", "token", "secret", "api-key", "apikey", "access-key", "auth-token"),
          group=1, status="suspected", priority=55, validate=_credential),
     Rule("cookie-header", "COOKIE", "high",
-         _rx(r"\b(?:set-)?cookie[\"']?\s*[:=]\s*[\"']?([^\r\n\"'<>]{20,})", re.IGNORECASE),
+         _rx(r"\b(?:set-)?cookie[\"']?[ \t]*[:=][ \t]*[\"']?([^\r\n\"'<>]{20,})", re.IGNORECASE),
          ("cookie",), group=1, status="suspected", priority=110, validate=_credential),
     Rule("cookie-string", "COOKIE", "high",
          _rx(r"(?:[A-Za-z0-9_\-.]{2,40}=[^;\s\"']{1,2048}; ){2,}[A-Za-z0-9_\-.]{2,40}=[^;\s\"']{1,2048}"),
@@ -193,7 +193,7 @@ ASSIGNMENT_KEYWORD = re.compile(
     re.IGNORECASE,
 )
 ASSIGNMENT_TAIL = re.compile(
-    r"[A-Za-z0-9_.\-]{0,20}" + ASSIGN_QUOTE + r"\s*(?::=|=>|=|:)\s*" + VALUE_QUOTE
+    r"[A-Za-z0-9_.\-]{0,20}" + ASSIGN_QUOTE + r"[ \t]*(?::=|=>|=|:)[ \t]*" + VALUE_QUOTE
     + r"(?P<value>[^\s\"'`,;&()<>\\\[\]{}]{6,2048})"
 )
 ASSIGNMENT_KEYWORDS = ("pass", "pwd", "secret", "token", "key", "credential")

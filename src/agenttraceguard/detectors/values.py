@@ -24,6 +24,7 @@ CODE_REFERENCE = re.compile(
 )
 IDENTIFIER = re.compile(r"^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*|[A-Za-z]+)$")
 PLAIN_WORDS = re.compile(r"[A-Za-z]+(?:[ _.\-][A-Za-z]+)*")
+ENV_NAME = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
 CAMEL = re.compile(r"^(?:[A-Z][a-z]+)+$|^[a-z]+(?:[A-Z][a-z0-9]*)+$")
 
 
@@ -73,6 +74,8 @@ def credential_value_problem(value: str, min_length: int = 8) -> str | None:
         return "path_or_flag"
     if CODE_REFERENCE.match(value):
         return "code_reference"
+    if len(value) < 48 and ENV_NAME.fullmatch(value):
+        return "env_var_name"
     if len(value) < 40 and PLAIN_WORDS.fullmatch(value):
         return "plain_words"
     if CAMEL.match(value) and not any(c.isdigit() for c in value):

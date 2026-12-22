@@ -166,3 +166,18 @@ def test_long_assignment_values_are_redacted_in_full():
     long_value = syn.high_entropy("long") * 8
     (hit,) = [h for h in actionable(f"export SESSION_TOKEN={long_value}")]
     assert hit.value == long_value
+
+
+def test_empty_assignment_does_not_swallow_the_next_line():
+    assert not actionable("GEMINI_API_KEY=\nOPENAI_API_KEY=\nAWS_S3_BUCKET_NAME=media\n")
+    assert not actionable("JWT_SECRET=\nJWT_REFRESH_SECRET_V2\n")
+
+
+def test_signed_url_parameters_are_not_entropy_findings():
+    token = syn.high_entropy("url")
+    assert not actionable(f"https://cdn.net/img.jpg?oh={token}&oe=65")
+    assert not actionable(f"https://cdn.net/img.jpg?x=1&_nc_oc={token}")
+
+
+def test_env_var_names_are_not_values():
+    assert not actionable("ORIGIN_KEY= AWS_S3_BUCKET_NAME ")

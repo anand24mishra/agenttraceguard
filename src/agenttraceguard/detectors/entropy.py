@@ -61,7 +61,9 @@ def entropy_hits(text: str) -> list[Hit]:
         status, reason = verdict
         start, end = match.span()
         if status == "suspected":
-            if (start and text[start - 1] == "/") or text[end : end + 1] == "/":
+            before, after = text[start - 1 : start], text[end : end + 1]
+            # Slashes mean a path; & ? % mean a URL parameter. Signed CDN links are not credentials.
+            if before in ("/", "&", "?", "%") or after in ("/", "%", "&"):
                 continue
             if re.match(r"\.[A-Za-z0-9]{1,5}\b", text[end : end + 7]):
                 status, reason = "false_positive", "file_name"
