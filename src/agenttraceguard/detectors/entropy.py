@@ -11,7 +11,7 @@ import re
 
 from ..models import Hit
 from .encoded import decode_base64_text
-from .values import char_classes, shannon
+from .values import shannon
 
 TOKEN = re.compile(r"[A-Za-z0-9+_\-=]{28,}")
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -23,9 +23,13 @@ MIN_ENTROPY = 4.0
 
 
 def classify(token: str) -> tuple[str, str] | None:
-    """(status, reason) for a token, or None when it is not even a candidate."""
+    """(status, reason) for a token, or None when it is not even a candidate.
+
+    Long blobs, path segments and kebab-case names are dropped without being counted: they are
+    what ordinary tokenisation produces, not near-misses worth reporting.
+    """
     if len(token) > MAX_TOKEN:
-        return "false_positive", "encoded_blob"
+        return None
     if UUID.fullmatch(token):
         return "false_positive", "uuid"
     if HEX.fullmatch(token):
@@ -34,9 +38,10 @@ def classify(token: str) -> tuple[str, str] | None:
         return "false_positive", "integrity_hash"
     if not any(c.isdigit() for c in token):
         return None
-    if SLUG.fullmatch(token):
-        return "false_positive", "slug"
-    if char_classes(token) < 3 or shannon(token) < MIN_ENTROPY:
+    # Separators do not count as a character class: kebab-case names with digits are not secrets.
+    if not (any(c.islower() for c in token) and any(c.isupper() for c in token)):
+        return None
+    if SLUG.fullmatch(token) or shannon(token) < MIN_ENTROPY:
         return None
     if decode_base64_text(token) is not None:
         return "false_positive", "base64_text"
@@ -53,8 +58,8 @@ def entropy_hits(text: str) -> list[Hit]:
         start, end = match.span()
         if status == "suspected":
             if (start and text[start - 1] == "/") or text[end : end + 1] == "/":
-                status, reason = "false_positive", "path_segment"
-            elif re.match(r"\.[A-Za-z0-9]{1,5}\b", text[end : end + 7]):
+                continue
+            if re.match(r"\.[A-Za-z0-9]{1,5}\b", text[end : end + 7]):
                 status, reason = "false_positive", "file_name"
         hits.append(Hit(start, end, "HIGH_ENTROPY", "high-entropy-string", "medium", status,
                         match.group(), reason=reason, priority=10))

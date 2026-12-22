@@ -26,6 +26,8 @@ BENIGN_ID = re.compile(
     r"|(?:msg|toolu|req|call|resp|chatcmpl|run|rs|fc|srvtoolu)_[A-Za-z0-9]{8,64}"
     r"|\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)?)"
 )
+ID_KEY = re.compile(r"(?:^id$|_id$|Id$|ID$|[Uu]uid$)")
+ID_VALUE = re.compile(r"[A-Za-z0-9_\-:.]{6,100}")
 CACHE_MIN_LENGTH = 200
 CACHE_MAX_CHARS = 64_000_000
 
@@ -97,6 +99,9 @@ class Scanner:
         if len(text) <= 64 and BENIGN_ID.fullmatch(text):
             # Trace-internal ids are noise, unless the key says they identify an account or device.
             hit = identity_key_hit(key, text) if key else None
+            return [hit] if hit else []
+        if key and ID_KEY.search(key) and ID_VALUE.fullmatch(text):
+            hit = identity_key_hit(key, text)
             return [hit] if hit else []
         block_kind = kind if kind in CODE_KINDS else ""
         if len(text) < CACHE_MIN_LENGTH:

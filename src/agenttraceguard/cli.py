@@ -13,6 +13,7 @@ from .adapters import AGENT_CHOICES, KNOWN, discover_sessions, get_adapter
 from .audit import scan_sessions
 from .detectors import trufflehog
 from .detectors.engine import Scanner
+from .redaction import Redactor, UnsafeOutput, redact_sessions
 from .results import Registry
 from .storage import state_dir, write_json
 
@@ -103,6 +104,33 @@ def run_trufflehog(args, sessions, registry, scanner):
     return external
 
 
+def cmd_redact(args: argparse.Namespace) -> int:
+    args.path = args.input
+    sessions = select_sessions(args)
+    if not sessions:
+        print("no sessions found to redact", file=sys.stderr)
+        return 1
+    registry, redactor = Registry(), Redactor()
+    scanner = Scanner(strict=args.strict)
+    run_trufflehog(args, sessions, registry, scanner)
+    try:
+        result = redact_sessions(sessions, Path(args.output).expanduser(), scanner, registry, redactor)
+    except UnsafeOutput as exc:
+        print(f"refusing to write: {exc}", file=sys.stderr)
+        return 1
+    target = state_dir(args.state_dir) / "redact.json"
+    write_json(target, result)
+    info = result["redaction"]
+    print(f"sessions redacted    {result['totals']['sessions']}  ({len(info['output_files'])} files)")
+    print(f"replacements made    {info['replacements']}")
+    for category, count in sorted(info["unique_placeholders_by_category"].items()):
+        print(f"  {category:<18} {count} distinct placeholders")
+    print(f"originals unchanged  {info['originals_unchanged']}")
+    print(f"\nsanitized copies: {tilde(Path(args.output).expanduser())}  (mode 0600, not verified safe: run `verify`)")
+    print(f"redaction summary: {tilde(target)}")
+    return 0
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     sessions = select_sessions(args)
     if not sessions:
@@ -140,6 +168,18 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--no-trufflehog", action="store_true", help="skip the TruffleHog pass even if installed")
     scan.add_argument("--state-dir", help="where to write scan.json (default ~/.agenttraceguard)")
     scan.set_defaults(func=cmd_scan)
+
+    redact = sub.add_parser("redact", help="write sanitized copies; originals are never modified")
+    redact.add_argument("--input", action="append", default=[], metavar="PATH",
+                        help="file or directory of logs (default: discovered sessions)")
+    redact.add_argument("--output", required=True, help="directory for sanitized copies")
+    redact.add_argument("--agent", choices=AGENT_CHOICES)
+    redact.add_argument("--last", type=int, metavar="N")
+    redact.add_argument("--exclude", action="append", default=[], metavar="GLOB")
+    redact.add_argument("--strict", action="store_true", help="also redact full paths, source code and sensitive command output")
+    redact.add_argument("--no-trufflehog", action="store_true")
+    redact.add_argument("--state-dir")
+    redact.set_defaults(func=cmd_redact)
     return parser
 
 

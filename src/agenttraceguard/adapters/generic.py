@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from .base import Adapter, Session
 
@@ -22,3 +23,8 @@ class GenericAdapter(Adapter):
             for p in sorted(root.rglob("*"))
             if p.is_file() and p.suffix.lower() in LOG_SUFFIXES
         ]
+
+    def leaf_kind(self, record: Any, path: tuple) -> str:
+        # Without roles there is no telling pasted code from prose, so err on the side of review.
+        kind = super().leaf_kind(record, path)
+        return "tool_output" if kind in ("text", "meta") else kind

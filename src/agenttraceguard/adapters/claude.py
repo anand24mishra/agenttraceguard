@@ -34,6 +34,8 @@ class ClaudeAdapter(Adapter):
         keys = [str(p).lower() for p in path if isinstance(p, str)]
         if keys and keys[-1] in OPAQUE_KEYS:
             return "opaque"
+        if keys[-1:] == ["data"] and "source" in keys:
+            return "opaque"  # base64 image payload
         if "tooluseresult" in keys:
             return "tool_output"
         if "message" in keys and "content" in keys:
