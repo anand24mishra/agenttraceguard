@@ -6,8 +6,10 @@ SEVERITIES = ("critical", "high", "medium", "low")
 
 # confirmed: a distinctive format (provider prefix, PEM block, credentialed URL).
 # suspected: matched on context or entropy and may be wrong.
+# review: flagged for a human but not redacted unless strict mode is on.
 # placeholder / false_positive: recognised and deliberately left alone.
-ACTIONABLE = ("confirmed", "suspected")
+REDACTED = ("confirmed", "suspected")
+ACTIONABLE = (*REDACTED, "review")
 
 
 @dataclass(slots=True)
@@ -31,3 +33,7 @@ class Hit:
     @property
     def actionable(self) -> bool:
         return self.status in ACTIONABLE
+
+    @property
+    def redacts(self) -> bool:
+        return self.status in REDACTED

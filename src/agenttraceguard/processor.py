@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Callable, TextIO
 
 from .adapters.base import Adapter
+from .detectors.contextual import is_sensitive_command
 from .detectors.engine import Scanner
 from .models import Hit
 from .reader import dump_record, read_lines
@@ -36,6 +37,7 @@ def process_file(
     """Scan one file in a single streaming pass, optionally writing a redacted copy to `out`."""
     stats = FileStats(bytes=path.stat().st_size)
     suffix = path.suffix.lower()
+    sensitive_calls: set[str] = set()
 
     def found(hits: list[Hit], location: dict) -> None:
         for hit in hits:
@@ -48,6 +50,12 @@ def process_file(
         if line.is_json:
             record = line.record
             changed = False
+            sensitive = False
+            for event, call_id, call_text in adapter.tool_events(record):
+                if event == "call" and is_sensitive_command(call_text):
+                    sensitive_calls.add(call_id)
+                elif event == "result" and call_id in sensitive_calls:
+                    sensitive = True
 
             def visit(where: tuple, text: str, is_key: bool) -> str:
                 nonlocal changed
@@ -57,7 +65,7 @@ def process_file(
                     stats.opaque_bytes += len(text)
                     return text
                 key = "" if is_key else next((p for p in reversed(where) if isinstance(p, str)), "")
-                hits = scanner.scan(text, kind, key)
+                hits = scanner.scan(text, kind, key, sensitive)
                 if not hits:
                     return text
                 found(hits, {"file": path.name, "line": line.number, "path": json_path(where)})

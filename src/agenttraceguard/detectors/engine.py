@@ -5,6 +5,8 @@ from bisect import bisect_left, insort
 
 from ..models import Hit
 from .trufflehog import category_for
+from .code import CODE_KINDS, code_block_hit, command_output_hit
+from .contextual import email_hits, env_hits, identity_key_hit, path_hits, phone_hits, repo_url_hits
 from .encoded import encoded_hits
 from .entropy import entropy_hits
 from .patterns import assignment_hits, pattern_hits
@@ -88,15 +90,21 @@ class Scanner:
         lowered = text.lower()
         return pattern_hits(text, lowered) + assignment_hits(text, lowered)
 
-    def scan(self, text: str, kind: str = "text", key: str = "") -> list[Hit]:
-        if len(text) < MIN_LENGTH or (len(text) <= 64 and BENIGN_ID.fullmatch(text)):
+    def scan(self, text: str, kind: str = "text", key: str = "", sensitive: bool = False) -> list[Hit]:
+        """Hits for one string. `sensitive` marks output of a command that prints secrets (env, cat .env...)."""
+        if len(text) < MIN_LENGTH:
             return []
+        if len(text) <= 64 and BENIGN_ID.fullmatch(text):
+            # Trace-internal ids are noise, unless the key says they identify an account or device.
+            hit = identity_key_hit(key, text) if key else None
+            return [hit] if hit else []
+        block_kind = kind if kind in CODE_KINDS else ""
         if len(text) < CACHE_MIN_LENGTH:
-            return self._scan(text, key)
-        cache_key = (text, key)
+            return self._scan(text, block_kind, key, sensitive)
+        cache_key = (text, key, block_kind, sensitive)
         cached = self._cache.get(cache_key)
         if cached is None:
-            cached = self._scan(text, key)
+            cached = self._scan(text, block_kind, key, sensitive)
             if self._cached_chars > CACHE_MAX_CHARS:
                 self._cache.clear()
                 self._cached_chars = 0
@@ -104,19 +112,33 @@ class Scanner:
             self._cached_chars += len(text)
         return cached
 
-    def _scan(self, text: str, key: str) -> list[Hit]:
+    def _scan(self, text: str, kind: str, key: str, sensitive: bool) -> list[Hit]:
         lowered = text.lower()
         hits = pattern_hits(text, lowered)
         hits += assignment_hits(text, lowered)
         hits += entropy_hits(text)
         hits += encoded_hits(text, self._inner)
+        hits += email_hits(text)
+        hits += phone_hits(text)
+        hits += path_hits(text, self.strict)
+        hits += repo_url_hits(text)
+        hits += env_hits(text, sensitive, self.strict)
         if key:
-            hit = key_context_hit(key, text)
-            if hit:
-                hits.append(hit)
+            for hit in (key_context_hit(key, text), identity_key_hit(key, text)):
+                if hit:
+                    hits.append(hit)
         if self._literal_pattern:
             hits += self._literal_hits(text, hits)
-        return resolve(hits)
+        resolved = resolve(hits)
+        if sensitive and kind == "tool_output":
+            hit = command_output_hit(text, self.strict)
+            if hit:
+                resolved.append(hit)
+        if kind:
+            hit = code_block_hit(text, kind, self.strict)
+            if hit:
+                resolved.append(hit)
+        return resolved
 
     def _literal_hits(self, text: str, native: list[Hit]) -> list[Hit]:
         found = []
