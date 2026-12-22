@@ -18,6 +18,7 @@ class Redactor:
         self._per_category: Counter[str] = Counter()
         self.replacements: Counter[str] = Counter()
         self.usernames: set[str] = set()
+        self._user_numbers: dict[str, int] = {}
 
     def placeholder(self, hit: Hit) -> str:
         key = (hit.category, hit.norm)
@@ -41,6 +42,8 @@ class Redactor:
 
     def scrub_name(self, name: str) -> str:
         """Remove known usernames from a file or directory name."""
-        for index, user in enumerate(sorted(self.usernames, key=len, reverse=True), 1):
-            name = name.replace(user, f"REDACTED_USER_{index:03d}")
+        for user in sorted(self.usernames, key=len, reverse=True):
+            if user in name:
+                number = self._user_numbers.setdefault(user, len(self._user_numbers) + 1)
+                name = name.replace(user, f"REDACTED_USER_{number:03d}")
         return name

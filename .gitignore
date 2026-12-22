@@ -1,7 +1,7 @@
 # Real session data and audit output must never be tracked.
 *.jsonl
-!examples/*.jsonl
-!tests/fixtures/*.jsonl
+!examples/**/*.jsonl
+!tests/fixtures/**/*.jsonl
 sessions/
 sanitized/
 audit/

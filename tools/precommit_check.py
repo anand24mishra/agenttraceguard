@@ -19,7 +19,7 @@ BLOCKED_PATHS = [
     (re.compile(r"(^|/)\.env($|\.)"), "env file"),
     (re.compile(r"\.(pem|key|p12)$|(^|/)id_(rsa|ed25519|ecdsa)$"), "key material"),
 ]
-JSONL_ALLOWED = re.compile(r"^(examples/[^/]+|tests/fixtures/[^/]+)\.jsonl$")
+JSONL_ALLOWED = re.compile(r"^(examples|tests/fixtures)/.*\.jsonl$")
 
 SECRET_SHAPES = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
