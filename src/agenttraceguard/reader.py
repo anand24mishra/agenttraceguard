@@ -46,7 +46,7 @@ def read_lines(path: Path) -> Iterator[Line]:
             body = handle.read()
             record, ok = parse_json(body)
             if ok:
-                yield Line(1, "", "", record, True)
+                yield Line(1, body, "", record, True)
                 return
             for number, raw in enumerate(body.splitlines(keepends=True), 1):
                 text, eol = split_eol(raw)

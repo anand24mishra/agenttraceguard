@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import re
+from bisect import bisect_left, insort
+
+from ..models import Hit
+from .encoded import encoded_hits
+from .entropy import entropy_hits
+from .patterns import assignment_hits, pattern_hits
+from .values import credential_value_problem, PLACEHOLDER_REASONS
+
+MIN_LENGTH = 6
+SECRET_KEY = re.compile(
+    r"(?:^|_)(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|apikey|access_?key|private_?key|auth|"
+    r"authorization|credentials?|bearer|cookie|client_?secret)(?:$|_)"
+)
+NOT_SECRET_KEY = re.compile(r"token_(?:type|count|usage|limit)|auth_(?:type|method|url)|has_|_name$|_url$|_path$|_file$")
+CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+MAX_KEY_VALUE = 512
+# Structural identifiers that make up a large share of a trace and cannot hold a secret.
+BENIGN_ID = re.compile(
+    r"(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"|(?:msg|toolu|req|call|resp|chatcmpl|run|rs|fc|srvtoolu)_[A-Za-z0-9]{8,64}"
+    r"|\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)?)"
+)
+CACHE_MIN_LENGTH = 200
+CACHE_MAX_CHARS = 64_000_000
+
+
+def normalise_key(key: str) -> str:
+    return CAMEL_BOUNDARY.sub("_", key).replace("-", "_").lower()
+
+
+def key_context_hit(key: str, text: str) -> Hit | None:
+    """A whole string value stored under a key that names a secret."""
+    snake = normalise_key(key)
+    if not SECRET_KEY.search(snake) or NOT_SECRET_KEY.search(snake):
+        return None
+    if len(text) > MAX_KEY_VALUE or "\n" in text or text.count(" ") > 3:
+        return None
+    problem = credential_value_problem(text)
+    if problem == "too_short":
+        return None
+    category = "PASSWORD" if ("pass" in snake or "pwd" in snake) else "PRIVATE_KEY" if "private" in snake else "API_KEY"
+    status = "suspected" if not problem else "placeholder" if problem in PLACEHOLDER_REASONS else "false_positive"
+    return Hit(0, len(text), category, "secret-key-name", "high", status, text, reason=problem or "", priority=50)
+
+
+def resolve(hits: list[Hit]) -> list[Hit]:
+    """Keep the strongest hit wherever spans overlap; ignored hits survive only in the gaps."""
+    kept: list[tuple[int, int]] = []
+    chosen: list[Hit] = []
+
+    def free(hit: Hit) -> bool:
+        index = bisect_left(kept, (hit.start, hit.end))
+        if index and kept[index - 1][1] > hit.start:
+            return False
+        return not (index < len(kept) and kept[index][0] < hit.end)
+
+    ordered = sorted(hits, key=lambda h: (not h.actionable, -h.priority, -(h.end - h.start), h.start))
+    for hit in ordered:
+        if free(hit):
+            insort(kept, (hit.start, hit.end))
+            chosen.append(hit)
+    return sorted(chosen, key=lambda h: h.start)
+
+
+class Scanner:
+    def __init__(self, strict: bool = False):
+        self.strict = strict
+        # Traces repeat earlier messages in every API request, so long strings recur.
+        self._cache: dict[tuple[str, str], list[Hit]] = {}
+        self._cached_chars = 0
+
+    def _inner(self, text: str) -> list[Hit]:
+        lowered = text.lower()
+        return pattern_hits(text, lowered) + assignment_hits(text, lowered)
+
+    def scan(self, text: str, kind: str = "text", key: str = "") -> list[Hit]:
+        if len(text) < MIN_LENGTH or (len(text) <= 64 and BENIGN_ID.fullmatch(text)):
+            return []
+        if len(text) < CACHE_MIN_LENGTH:
+            return self._scan(text, key)
+        cache_key = (text, key)
+        cached = self._cache.get(cache_key)
+        if cached is None:
+            cached = self._scan(text, key)
+            if self._cached_chars > CACHE_MAX_CHARS:
+                self._cache.clear()
+                self._cached_chars = 0
+            self._cache[cache_key] = cached
+            self._cached_chars += len(text)
+        return cached
+
+    def _scan(self, text: str, key: str) -> list[Hit]:
+        lowered = text.lower()
+        hits = pattern_hits(text, lowered)
+        hits += assignment_hits(text, lowered)
+        hits += entropy_hits(text)
+        hits += encoded_hits(text, self._inner)
+        if key:
+            hit = key_context_hit(key, text)
+            if hit:
+                hits.append(hit)
+        return resolve(hits)

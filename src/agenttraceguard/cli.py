@@ -7,7 +7,13 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from fnmatch import fnmatch
+
 from .adapters import AGENT_CHOICES, KNOWN, discover_sessions, get_adapter
+from .audit import scan_sessions
+from .detectors.engine import Scanner
+from .results import Registry
+from .storage import state_dir, write_json
 
 
 def human_size(num: float) -> str:
@@ -53,6 +59,43 @@ def cmd_discover(args: argparse.Namespace) -> int:
     return 0
 
 
+def select_sessions(args: argparse.Namespace):
+    sessions = discover_sessions(
+        [args.agent] if args.agent else None,
+        [Path(p) for p in args.path] if args.path else None,
+        last=None,
+    )
+    sessions = [s for s in sessions if not any(fnmatch(str(s.path), pat) for pat in args.exclude)]
+    return sessions[: args.last] if args.last else sessions
+
+
+def print_summary(result: dict) -> None:
+    totals, findings = result["totals"], result["findings"]
+    print(f"sessions scanned     {totals['sessions']}  ({totals['files']} files, {human_size(totals['bytes'])})")
+    print(f"scan time            {totals['seconds']}s")
+    print(f"unique findings      {findings['unique']}")
+    print(f"total occurrences    {findings['occurrences']}")
+    for severity, count in findings["unique_by_severity"].items():
+        print(f"  {severity:<9}          {count} unique")
+    ignored = result["ignored"]
+    print(f"placeholders ignored {ignored['placeholder']['occurrences']}")
+    print(f"false positives      {ignored['false_positive']['occurrences']}")
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    sessions = select_sessions(args)
+    if not sessions:
+        print("no sessions found; use --path to point at a directory of logs", file=sys.stderr)
+        return 1
+    registry = Registry()
+    result = scan_sessions(sessions, Scanner(strict=args.strict), registry)
+    target = state_dir(args.state_dir) / "scan.json"
+    write_json(target, result)
+    print_summary(result)
+    print(f"\nfull results (no secret values): {tilde(target)}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agenttraceguard",
@@ -64,6 +107,15 @@ def build_parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="list installed agents and their session logs")
     discover.add_argument("--json", action="store_true", help="machine-readable output")
     discover.set_defaults(func=cmd_discover)
+
+    scan = sub.add_parser("scan", help="scan sessions for sensitive data")
+    scan.add_argument("--agent", choices=AGENT_CHOICES, help="limit to one agent (default: all installed)")
+    scan.add_argument("--last", type=int, metavar="N", help="only the N most recently modified sessions")
+    scan.add_argument("--path", action="append", default=[], help="scan this file or directory instead of discovered sessions")
+    scan.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="skip sessions whose path matches")
+    scan.add_argument("--strict", action="store_true", help="flag more aggressively (private code, full paths)")
+    scan.add_argument("--state-dir", help="where to write scan.json (default ~/.agenttraceguard)")
+    scan.set_defaults(func=cmd_scan)
     return parser
 
 
