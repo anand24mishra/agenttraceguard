@@ -4,11 +4,10 @@ import argparse
 import json
 import sys
 from datetime import datetime
+from fnmatch import fnmatch
 from pathlib import Path
 
 from . import __version__
-from fnmatch import fnmatch
-
 from .adapters import AGENT_CHOICES, KNOWN, discover_sessions, get_adapter
 from .audit import scan_sessions
 from .detectors import trufflehog

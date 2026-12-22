@@ -4,8 +4,6 @@ from agenttraceguard.adapters import get_adapter
 from agenttraceguard.reader import read_lines
 from agenttraceguard.walk import walk_strings
 
-from conftest import write_jsonl
-
 USER_PROMPT = {
     "type": "user",
     "message": {"role": "user", "content": [{"type": "text", "text": "run the tests"}]},

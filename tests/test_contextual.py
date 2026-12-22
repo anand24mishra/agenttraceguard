@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 import synthetic as syn
@@ -121,6 +119,16 @@ def test_source_code_is_flagged_for_review_but_not_redacted_by_default():
 def test_strict_mode_redacts_source_code():
     (hit,) = [h for h in hits(CODE, strict=True, kind="tool_output") if h.category == "PRIVATE_CODE"]
     assert hit.redacts and (hit.start, hit.end) == (0, len(CODE))
+
+
+def test_redacted_env_listing_does_not_look_like_code_on_rescan():
+    listing = "\n".join(f"SETTING_{i}=[REDACTED_ENV_VALUE_{i:03d}]" for i in range(30))
+    assert not [h for h in hits(listing, strict=True, kind="tool_output") if h.category == "PRIVATE_CODE"]
+
+
+def test_a_placeholder_alone_is_not_sensitive_command_output():
+    found = hits("[REDACTED_COMMAND_OUTPUT_001]", strict=True, kind="tool_output", sensitive=True)
+    assert not [h for h in found if h.category == "COMMAND_OUTPUT"]
 
 
 def test_assistant_prose_and_short_snippets_are_not_code():

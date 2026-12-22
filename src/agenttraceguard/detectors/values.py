@@ -35,17 +35,6 @@ def shannon(text: str) -> float:
     return -sum(n / total * math.log2(n / total) for n in Counter(text).values())
 
 
-def char_classes(text: str) -> int:
-    return sum(
-        (
-            any(c.islower() for c in text),
-            any(c.isupper() for c in text),
-            any(c.isdigit() for c in text),
-            any(not c.isalnum() for c in text),
-        )
-    )
-
-
 def placeholder_reason(value: str) -> str | None:
     if PLACEHOLDER.search(value):
         return "placeholder_text"

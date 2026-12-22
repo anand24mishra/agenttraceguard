@@ -20,7 +20,13 @@ RESULT = {
 def kinds(record):
     adapter = get_adapter("pi")
     found = {}
-    walk_strings(record, lambda p, t, k: found.setdefault(p, adapter.leaf_kind(record, p)) and t if not k else t)
+
+    def visit(path, text, is_key):
+        if not is_key:
+            found[path] = adapter.leaf_kind(record, path)
+        return text
+
+    walk_strings(record, visit)
     return found
 
 

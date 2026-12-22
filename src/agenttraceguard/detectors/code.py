@@ -15,6 +15,10 @@ MIN_CHARS = 400
 MIN_CODE_RATIO = 0.5
 CODE_KINDS = {"tool_output", "tool_input", "user_text"}
 
+# Our own placeholders end in "]", which the line heuristics read as code. Without this a
+# redacted env listing looks like source code when it is rescanned.
+PLACEHOLDER = re.compile(r"\[REDACTED_[A-Z_]+_\d{3}\]")
+
 LINE_NUMBER_PREFIX = re.compile(r"^\s*\d+[→\t|:]\s?")
 KEYWORD_START = re.compile(
     r"^\s*(?:def|class|import|from|function|const|let|var|public|private|protected|package|using|namespace|fn|func|"
@@ -25,6 +29,7 @@ CODE_TAIL = re.compile(r"[{};,:(\[\])]\s*$|=>|->|==|!=|&&|\|\||::|\w\(.*\)")
 
 
 def looks_like_code(text: str) -> bool:
+    text = PLACEHOLDER.sub("x", text)
     lines = [LINE_NUMBER_PREFIX.sub("", line) for line in text.splitlines() if line.strip()]
     if len(lines) < MIN_LINES:
         return False
@@ -41,7 +46,7 @@ def code_block_hit(text: str, kind: str, strict: bool) -> Hit | None:
 
 
 def command_output_hit(text: str, strict: bool) -> Hit | None:
-    if len(text) < 20:
+    if len(PLACEHOLDER.sub("", text).strip()) < 20:
         return None
     digest = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
     return Hit(0, len(text), "COMMAND_OUTPUT", "sensitive-command-output", "high", "suspected" if strict else "review",
