@@ -3,6 +3,20 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
+# Values the agents store but that are not text anyone could have typed: encrypted
+# reasoning, provider signatures, request digests. Scanning them only produces noise.
+OPAQUE_KEYS = {
+    "signature", "thinkingsignature", "textsignature", "thoughtsignature",
+    "encrypted_content", "requestdigest", "shapehash", "comp_hash",
+}
+TOOL_OUTPUT_KEYS = {"output", "stdout", "stderr", "tooluseresult", "tool_result", "toolresult", "result"}
+TOOL_INPUT_KEYS = {"input", "arguments", "command", "cmd", "args"}
+REASONING_KEYS = {"thinking", "reasoning", "summary"}
+
+# (event, call_id, text): "call" carries the flattened tool input, "result" has no text.
+ToolEvent = tuple[str, str, str]
 
 
 @dataclass
@@ -42,6 +56,22 @@ class Adapter:
             for p in sorted(root.rglob("*.jsonl"))
             if p.is_file()
         ]
+
+    def leaf_kind(self, record: Any, path: tuple) -> str:
+        """Coarse role of a string: opaque, tool_output, tool_input, reasoning, text or meta."""
+        keys = [str(p).lower() for p in path if isinstance(p, str)]
+        if keys and keys[-1] in OPAQUE_KEYS:
+            return "opaque"
+        if any(k in TOOL_OUTPUT_KEYS for k in keys):
+            return "tool_output"
+        if any(k in TOOL_INPUT_KEYS for k in keys):
+            return "tool_input"
+        if any(k in REASONING_KEYS for k in keys):
+            return "reasoning"
+        return "text" if keys and keys[-1] in ("text", "content", "message") else "meta"
+
+    def tool_events(self, record: Any) -> list[ToolEvent]:
+        return []
 
     def discover(self, roots: list[Path] | None = None) -> list[Session]:
         sessions: list[Session] = []
