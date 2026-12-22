@@ -28,7 +28,7 @@ def test_email_found_and_normalised_for_dedup():
         ("src/icon@2x.png", "file_name_with_at"),
         ("git clone git@github.com:acme/widgets.git", "ssh_user"),
         ("anand@MacBook-Pro.local", "hostname"),
-        ("Co-Authored-By: Bot <noreply@anthropic.com>", "service_address"),
+        ("Co-Authored-By: Bot <noreply@github.com>", "service_address"),
     ],
 )
 def test_email_lookalikes_are_false_positives(text, reason):
