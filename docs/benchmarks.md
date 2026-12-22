@@ -53,5 +53,6 @@ here is at least 20 percent. I did not repeat the real-corpus runs enough to giv
 ## What these numbers do not show
 
 - Scaling past about 400 MB of real logs, or across many cores. Nothing is parallelised.
-- Windows and Linux. CI runs the test suite there, not the benchmark.
+- Linux and Windows. The CI workflow runs the test suite on Linux and macOS but not the benchmark,
+  and it has not run yet. Windows is untested.
 - Memory for a very large single line. It is not tested.

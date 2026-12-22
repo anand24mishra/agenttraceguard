@@ -26,8 +26,8 @@ Version 0.1. Written and tested on macOS with Python 3.13.
 | Pi | `~/.pi/agent/sessions/**/*.jsonl` | written from Pi's documentation, no install available to test against |
 | Hermes | no fixed location | generic JSON/JSONL/text handling only, point it at an export with `--path` |
 
-The CI matrix covers Python 3.10 to 3.13 on Linux, macOS and Windows. Only 3.13 on macOS has been
-run by hand so far.
+The CI workflow runs the tests on Python 3.10 to 3.13 on Linux and macOS, but it has not run yet:
+only 3.13 on macOS has been run by hand. Windows is untested.
 
 ## Install
 
@@ -103,6 +103,43 @@ Findings are labelled `confirmed` (a distinctive format matched), `suspected` (c
 `review` (flagged, not redacted unless `--strict`), `placeholder` and `false_positive`. "Confirmed"
 means the text has the shape of a credential. It does not mean the credential is live; nothing
 is ever tested against a service.
+
+## Results on real sessions
+
+I ran it on my own machine: 69 sessions (59 Claude Code, 10 Codex), 99 files, 407.9 MB, newest
+first. Three sessions from building this tool were left out because they contain its synthetic test
+credentials. Nothing was uploaded and no credential was tested against any service.
+
+| | unique | occurrences |
+|---|---|---|
+| all findings, including review-only | 4,284 | 71,577 |
+| API keys | 55 | 193 |
+| passwords | 43 | 373 |
+| database URLs | 7 | 31 |
+| JWTs | 2 | 5 |
+| cookies | 20 | 49 |
+| emails | 74 | 937 |
+| repository URLs | 238 | 2,156 |
+| home paths (4 distinct usernames) | 4 | 55,273 |
+| code blocks flagged for review | 3,177 | 4,849 |
+| embedded images and documents, not inspected | 423 | 1,106 |
+
+Another 29,188 near-misses (hex digests, UUIDs, email-shaped service addresses) and 584
+placeholders were recognised and left alone. The default redaction made 65,445 replacements. On
+rescanning the sanitized copies with the same detectors, 8 occurrences (2 unique, both fragments of
+an email-like string next to a redacted token) were still reported as confirmed or suspected,
+alongside 6,133 review-only items that default mode does not redact. TruffleHog found nothing in
+the sanitized copies. With `--strict` the rescan reported 13 occurrences (7 unique) and nothing
+left to review. The original files were unchanged in both runs.
+
+The "unique" columns count distinct values, and I did not measure precision. I spot-checked
+masked context for classes of findings, not each one. Scan time was 118 s on an M3 under load,
+with TruffleHog included. See [docs/benchmarks.md](docs/benchmarks.md).
+
+Two things about these numbers are worth saying plainly. Most of the "findings" are context, not
+secrets: 55,273 of the occurrences are one username in file paths. And the review-only
+items, mostly source code, are a flag for a person to look, not a measurement of how much
+proprietary code is in the logs.
 
 ## What it looks for
 
