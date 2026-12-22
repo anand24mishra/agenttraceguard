@@ -14,9 +14,10 @@ from .audit import scan_sessions
 from .detectors import trufflehog
 from .detectors.engine import Scanner
 from .redaction import Redactor, UnsafeOutput, redact_sessions
+from .reporting import build_json, build_markdown
 from .results import Registry
 from .verify import verify_path
-from .storage import state_dir, write_json
+from .storage import read_json, state_dir, write_json, write_private
 
 
 def human_size(num: float) -> str:
@@ -164,6 +165,22 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if clean else 1
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    directory = state_dir(args.state_dir)
+    if not (directory / "scan.json").exists():
+        print(f"no scan.json in {tilde(directory)}; run `agenttraceguard scan` first", file=sys.stderr)
+        return 1
+    scan = read_json(directory / "scan.json")
+    optional = {name: read_json(directory / f"{name}.json") if (directory / f"{name}.json").exists() else None
+                for name in ("redact", "verify")}
+    build = build_markdown if args.format == "markdown" else build_json
+    text = build(scan, optional["redact"], optional["verify"])
+    target = Path(args.output).expanduser() if args.output else directory / ("report.md" if args.format == "markdown" else "report.json")
+    write_private(target, text)
+    print(f"report written (mode 0600): {tilde(target)}")
+    return 0
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     sessions = select_sessions(args)
     if not sessions:
@@ -224,6 +241,12 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--no-trufflehog", action="store_true")
     verify.add_argument("--state-dir")
     verify.set_defaults(func=cmd_verify)
+
+    report = sub.add_parser("report", help="build a report from the latest scan, redact and verify results")
+    report.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    report.add_argument("--output", help="write here instead of the state directory")
+    report.add_argument("--state-dir")
+    report.set_defaults(func=cmd_report)
     return parser
 
 
