@@ -4,6 +4,7 @@
 !tests/fixtures/**/*.jsonl
 sessions/
 sanitized/
+!examples/sanitized/
 audit/
 reports/
 .agenttraceguard/
