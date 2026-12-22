@@ -21,6 +21,11 @@ when installed, is the only independent check and it has its own blind spots.
 - Names, addresses, employer, customer data and project names in free text.
 - Proprietary code that does not look like code to the heuristic (short snippets, configuration,
   SQL, prose descriptions of an algorithm).
+- Parts of a lower-priority match that overlap a stronger one. Where two detections overlap, the
+  stronger one is redacted and the weaker is dropped whole, so a leftover fragment of it can stay.
+  In the real-session audit `verify` found this twice: one email-like fragment next to a redacted
+  token (8 occurrences in one session) and, in strict mode only, one home-directory path (1
+  occurrence).
 
 **What it will over-flag**
 
