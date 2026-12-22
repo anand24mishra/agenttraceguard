@@ -1,0 +1,18 @@
+# Real session data and audit output must never be tracked.
+*.jsonl
+!examples/*.jsonl
+!tests/fixtures/*.jsonl
+sessions/
+sanitized/
+audit/
+reports/
+.agenttraceguard/
+*.scan.json
+
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.DS_Store

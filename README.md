@@ -1,0 +1,3 @@
+# AgentTraceGuard
+
+Work in progress.
