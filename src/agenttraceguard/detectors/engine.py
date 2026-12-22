@@ -9,13 +9,13 @@ from .code import CODE_KINDS, code_block_hit, command_output_hit
 from .contextual import email_hits, env_hits, identity_key_hit, path_hits, phone_hits, repo_url_hits
 from .encoded import encoded_hits
 from .entropy import entropy_hits
-from .patterns import assignment_hits, pattern_hits
+from .patterns import assignment_hits, key_category, pattern_hits
 from .values import credential_value_problem, PLACEHOLDER_REASONS
 
 MIN_LENGTH = 6
 SECRET_KEY = re.compile(
-    r"(?:^|_)(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|apikey|access_?key|private_?key|auth|"
-    r"authorization|credentials?|bearer|cookie|client_?secret)(?:$|_)"
+    r"(?:^|_)(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|apikey|access_?key|private_?key|"
+    r"authorization|credentials?|bearer|cookie|client_?secret)(?:$|_)|(?:^|_)auth$"
 )
 NOT_SECRET_KEY = re.compile(r"token_(?:type|count|usage|limit)|auth_(?:type|method|url)|has_|_name$|_url$|_path$|_file$")
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
@@ -46,7 +46,7 @@ def key_context_hit(key: str, text: str) -> Hit | None:
     problem = credential_value_problem(text)
     if problem == "too_short":
         return None
-    category = "PASSWORD" if ("pass" in snake or "pwd" in snake) else "PRIVATE_KEY" if "private" in snake else "API_KEY"
+    category = key_category(snake)
     status = "suspected" if not problem else "placeholder" if problem in PLACEHOLDER_REASONS else "false_positive"
     return Hit(0, len(text), category, "secret-key-name", "high", status, text, reason=problem or "", priority=50)
 
@@ -71,8 +71,9 @@ def resolve(hits: list[Hit]) -> list[Hit]:
 
 
 class Scanner:
-    def __init__(self, strict: bool = False):
+    def __init__(self, strict: bool = False, keep: frozenset[str] = frozenset()):
         self.strict = strict
+        self.keep = keep  # categories reported for review but never redacted
         # Traces repeat earlier messages in every API request, so long strings recur.
         self._cache: dict[tuple[str, str], list[Hit]] = {}
         self._cached_chars = 0
@@ -143,6 +144,10 @@ class Scanner:
             hit = code_block_hit(text, kind, self.strict)
             if hit:
                 resolved.append(hit)
+        if self.keep:
+            for hit in resolved:
+                if hit.category in self.keep and hit.redacts:
+                    hit.status = "review"
         return resolved
 
     def _literal_hits(self, text: str, native: list[Hit]) -> list[Hit]:

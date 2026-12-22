@@ -145,3 +145,19 @@ def test_output_of_a_sensitive_command_is_flagged_through_the_tool_call_link(tmp
     assert result["findings"]["unique_by_category"]["COMMAND_OUTPUT"] == 1
     assert result["findings"]["occurrences_by_category"]["COMMAND_OUTPUT"] == 1
     assert result["findings"]["occurrences_by_category"]["ENV_VALUE"] >= 1
+
+
+def test_screen_coordinates_are_not_phone_numbers():
+    assert not real("adb shell input swipe 540 1200 100")
+
+
+def test_benign_env_names_are_left_alone_in_a_dump():
+    dump = "PORT=3000\nLOG_LEVEL=information\nGEMINI_MODEL=gemini-2.5-flash\nOWNER_TEAM=platform-core\n"
+    found = [h.norm for h in real(dump, kind="tool_output", sensitive=True) if h.category == "ENV_VALUE"]
+    assert found == ["OWNER_TEAM=platform-core"]
+
+
+def test_kept_categories_are_reported_but_not_redacted():
+    scanner = Scanner(keep=frozenset({"REPO_URL"}))
+    (hit,) = [h for h in scanner.scan("see https://github.com/acme-labs/ledger") if h.actionable]
+    assert hit.category == "REPO_URL" and hit.status == "review" and not hit.redacts

@@ -134,3 +134,35 @@ def test_overlapping_hits_resolve_to_the_strongest():
     token = syn.github_token()
     hits = actionable(f"password={token}")
     assert len(hits) == 1 and hits[0].rule == "github-token"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CREATE VIRTUAL TABLE t USING fts5(body, tokenize='porter unicode61')",
+        "needsAuthMcpServers: ['github-enterprise']",
+        "credentials: demo-account-name",
+        "const compass = something_long_enough_to_look_odd",
+        "<task-id>b3k9x2m1q</task-id><tool-use-id>toolu_01Hh3KqW9xYzAbCdEf7GhJkL</tool-use-id>",
+        "export INSTAMART_SERVICE_URL_Prod2x=ok",
+    ],
+)
+def test_real_world_noise_is_not_reported(text):
+    assert not actionable(text), [(h.rule, h.value) for h in actionable(text)]
+
+
+def test_cookie_string_is_one_finding_with_the_whole_cookie_redacted():
+    cookie = f"lat=s%3A12.9; sid={syn.high_entropy('c1')}; token={syn.high_entropy('c2')}; flag=1"
+    text = f"curl -H 'x: y' --cookie \"{cookie}\""
+    (hit,) = [h for h in actionable(f"copied from browser: {cookie}") if h.category == "COOKIE"]
+    assert syn.high_entropy("c1") in hit.value and syn.high_entropy("c2") in hit.value
+
+
+def test_shell_one_liner_is_not_a_cookie():
+    assert not actionable("cd app; FOO=bar; BAZ=qux; make build")
+
+
+def test_long_assignment_values_are_redacted_in_full():
+    long_value = syn.high_entropy("long") * 8
+    (hit,) = [h for h in actionable(f"export SESSION_TOKEN={long_value}")]
+    assert hit.value == long_value

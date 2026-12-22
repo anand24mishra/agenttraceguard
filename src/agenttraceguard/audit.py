@@ -90,6 +90,7 @@ def summarise(sessions, per_session, totals: FileStats, registry: Registry, elap
     for (rule, status, reason), count in registry.ignored.items():
         ignored[status][f"{rule}:{reason}"] += count
 
+    code = [g for g in groups if g.category == "PRIVATE_CODE"]
     return {
         "tool": "agenttraceguard",
         "version": __version__,
@@ -116,6 +117,7 @@ def summarise(sessions, per_session, totals: FileStats, registry: Registry, elap
             "unique_by_status": dict(unique_by_status),
             "unique_by_engine": dict(Counter("both" if "both" in g.engines else "+".join(sorted(g.engines)) for g in groups)),
         },
+        "private_code": {"unique_blocks": len(code), "unique_bytes": sum(g.length for g in code)},
         "agents": dict(agents),
         "ignored": {
             status: {"occurrences": sum(counter.values()), "by_reason": dict(counter.most_common())}

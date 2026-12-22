@@ -72,6 +72,12 @@ def _basic_auth(value: str) -> str | None:
     return placeholder_reason(password)
 
 
+def _cookie_string(value: str) -> str | None:
+    # Shell one-liners such as "A=1; B=2; C=3" look the same; real cookie strings carry long opaque values.
+    longest = max(len(pair.partition("=")[2]) for pair in value.split("; "))
+    return None if longest >= 16 else "short_values"
+
+
 def _url_password(value: str) -> str | None:
     match = re.match(r"[a-z][a-z0-9+.\-:]*://[^:/@\s]+:([^@\s/]+)@(.+)", value, re.IGNORECASE)
     if not match:
@@ -163,6 +169,12 @@ RULES: list[Rule] = [
              r"([^\s\"'`$<>|;&()]{6,})", re.IGNORECASE),
          ("password", "passwd", "pwd", "token", "secret", "api-key", "apikey", "access-key", "auth-token"),
          group=1, status="suspected", priority=55, validate=_credential),
+    Rule("cookie-header", "COOKIE", "high",
+         _rx(r"\b(?:set-)?cookie[\"']?\s*[:=]\s*[\"']?([^\r\n\"'<>]{20,})", re.IGNORECASE),
+         ("cookie",), group=1, status="suspected", priority=110, validate=_credential),
+    Rule("cookie-string", "COOKIE", "high",
+         _rx(r"(?:[A-Za-z0-9_\-.]{2,40}=[^;\s\"']{1,2048}; ){2,}[A-Za-z0-9_\-.]{2,40}=[^;\s\"']{1,2048}"),
+         ("; ",), status="suspected", priority=110, validate=_cookie_string),
     Rule("curl-user-password", "PASSWORD", "high",
          _rx(r"\bcurl\b[^\n]*?\s(?:-u|--user)\s+[\"']?[^:\s\"']+:([^\s\"']+)", re.IGNORECASE),
          ("curl",), group=1, status="suspected", priority=55, validate=_credential),
@@ -182,7 +194,7 @@ ASSIGNMENT_KEYWORD = re.compile(
 )
 ASSIGNMENT_TAIL = re.compile(
     r"[A-Za-z0-9_.\-]{0,20}" + ASSIGN_QUOTE + r"\s*(?::=|=>|=|:)\s*" + VALUE_QUOTE
-    + r"(?P<value>[^\s\"'`,;&()<>\\\[\]{}]{6,200})"
+    + r"(?P<value>[^\s\"'`,;&()<>\\\[\]{}]{6,2048})"
 )
 ASSIGNMENT_KEYWORDS = ("pass", "pwd", "secret", "token", "key", "credential")
 NOT_A_SECRET_KEY = re.compile(r"(?:tokens|token_count|token_type|passed|passing|keyboard|keyword|keybind|key_name)", re.IGNORECASE)
@@ -194,7 +206,18 @@ def key_category(key: str) -> str:
         return "PASSWORD"
     if "private" in lowered:
         return "PRIVATE_KEY"
+    if "cookie" in lowered:
+        return "COOKIE"
     return "API_KEY"
+
+
+def _edges_ok(text: str, start: int, end: int) -> bool:
+    """Keyword stands alone or at a camelCase/underscore edge: accept accessToken, reject tokenize and bypass."""
+    before = text[start - 1] if start else ""
+    after = text[end] if end < len(text) else ""
+    if before.isalpha() and not (before.islower() and text[start].isupper()):
+        return False
+    return not (after.isalpha() and not after.isupper())
 
 
 def pattern_hits(text: str, lowered: str) -> list[Hit]:
@@ -230,6 +253,8 @@ def assignment_hits(text: str, lowered: str) -> list[Hit]:
         return []
     hits: list[Hit] = []
     for keyword in ASSIGNMENT_KEYWORD.finditer(text):
+        if not _edges_ok(text, keyword.start(), keyword.end()):
+            continue
         tail = ASSIGNMENT_TAIL.match(text, keyword.end())
         if not tail:
             continue
@@ -237,11 +262,12 @@ def assignment_hits(text: str, lowered: str) -> list[Hit]:
         value = tail.group("value")
         if NOT_A_SECRET_KEY.search(key):
             continue
-        problem = credential_value_problem(value)
+        category = key_category(keyword.group())
+        problem = credential_value_problem(value, min_length=6 if category == "PASSWORD" else 8)
         if problem == "too_short":
             continue
         status = "suspected" if not problem else "placeholder" if problem in PLACEHOLDER_REASONS else "false_positive"
         start, end = tail.span("value")
-        hits.append(Hit(start, end, key_category(keyword.group()), "secret-assignment", "high", status, value,
+        hits.append(Hit(start, end, category, "secret-assignment", "high", status, value,
                         reason=problem or "", priority=50))
     return hits

@@ -89,6 +89,11 @@ def print_summary(result: dict) -> None:
               f"{th['only_trufflehog']} only trufflehog, {th['not_located_in_scanned_strings']} not located)")
 
 
+def make_scanner(args: argparse.Namespace) -> Scanner:
+    keep = frozenset(c.upper() for c in getattr(args, "keep", []) or [])
+    return Scanner(strict=args.strict, keep=keep)
+
+
 def run_trufflehog(args, sessions, registry, scanner):
     if args.no_trufflehog:
         return None
@@ -112,7 +117,7 @@ def cmd_redact(args: argparse.Namespace) -> int:
         print("no sessions found to redact", file=sys.stderr)
         return 1
     registry, redactor = Registry(), Redactor()
-    scanner = Scanner(strict=args.strict)
+    scanner = make_scanner(args)
     run_trufflehog(args, sessions, registry, scanner)
     try:
         result = redact_sessions(sessions, Path(args.output).expanduser(), scanner, registry, redactor)
@@ -165,7 +170,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("no sessions found; use --path to point at a directory of logs", file=sys.stderr)
         return 1
     registry = Registry()
-    scanner = Scanner(strict=args.strict)
+    scanner = make_scanner(args)
     external = run_trufflehog(args, sessions, registry, scanner)
     result = scan_sessions(sessions, scanner, registry, external)
     target = state_dir(args.state_dir) / "scan.json"
@@ -193,6 +198,8 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--path", action="append", default=[], help="scan this file or directory instead of discovered sessions")
     scan.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="skip sessions whose path matches")
     scan.add_argument("--strict", action="store_true", help="flag more aggressively (private code, full paths)")
+    scan.add_argument("--keep", action="append", default=[], metavar="CATEGORY",
+                      help="report this category (e.g. REPO_URL) but do not redact it; repeatable")
     scan.add_argument("--no-trufflehog", action="store_true", help="skip the TruffleHog pass even if installed")
     scan.add_argument("--state-dir", help="where to write scan.json (default ~/.agenttraceguard)")
     scan.set_defaults(func=cmd_scan)
@@ -205,6 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
     redact.add_argument("--last", type=int, metavar="N")
     redact.add_argument("--exclude", action="append", default=[], metavar="GLOB")
     redact.add_argument("--strict", action="store_true", help="also redact full paths, source code and sensitive command output")
+    redact.add_argument("--keep", action="append", default=[], metavar="CATEGORY",
+                        help="leave this category in place but flag it for review; repeatable")
     redact.add_argument("--no-trufflehog", action="store_true")
     redact.add_argument("--state-dir")
     redact.set_defaults(func=cmd_redact)

@@ -18,6 +18,8 @@ UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 HEX = re.compile(r"[0-9a-fA-F]{28,}")
 INTEGRITY = re.compile(r"sha(?:1|256|384|512)-", re.IGNORECASE)
 SLUG = re.compile(r"[a-z0-9]+(?:[\-_][a-z0-9]+){2,}")
+TOOL_ID = re.compile(r"(?:toolu|srvtoolu|msg|req|call|resp)_", re.IGNORECASE)
+CAPS_SEGMENT = re.compile(r"(?:^|[_\-])[A-Z]{4,}(?=[_\-]|$)")
 MAX_TOKEN = 256
 MIN_ENTROPY = 4.0
 
@@ -30,6 +32,8 @@ def classify(token: str) -> tuple[str, str] | None:
     """
     if len(token) > MAX_TOKEN:
         return None
+    if TOOL_ID.match(token) or len(CAPS_SEGMENT.findall(token)) >= 2:
+        return None  # trace ids and SCREAMING_SNAKE names
     if UUID.fullmatch(token):
         return "false_positive", "uuid"
     if HEX.fullmatch(token):

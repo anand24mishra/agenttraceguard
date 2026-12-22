@@ -48,7 +48,8 @@ IDENTITY_ENV = {
 }
 BENIGN_ENV = re.compile(
     r"^(?:LANG|LANGUAGE|SHELL|TERM|TERM_PROGRAM|TERM_PROGRAM_VERSION|COLORTERM|SHLVL|_|EDITOR|VISUAL|PAGER|"
-    r"LC_\w+|XPC_\w+|__CF\w+|LESS\w*|LS_COLORS|COMMAND_MODE|NODE_ENV|CI|TZ|TMPDIR|PWD|OLDPWD|PATH|HOME)$"
+    r"LC_\w+|XPC_\w+|__CF\w+|LESS\w*|LS_COLORS|COMMAND_MODE|NODE_ENV|CI|TZ|TMPDIR|PWD|OLDPWD|PATH|HOME|"
+    r"PORT|DEBUG|LOG_LEVEL|\w+_(?:PORT|MODEL|LEVEL|ENV|MODE|ENABLED|TIMEOUT|DEBUG|REGION|VERSION|TIER))$"
 )
 SECRET_NAME = re.compile(r"(?i)pass|secret|token|key|credential|auth|private|cert|dsn")
 
@@ -103,8 +104,11 @@ def email_hits(text: str) -> list[Hit]:
 def phone_hits(text: str) -> list[Hit]:
     hits = []
     for match in PHONE.finditer(text):
-        digits = sum(c.isdigit() for c in match.group())
-        if 10 <= digits <= 13:
+        text_ = match.group()
+        digits = sum(c.isdigit() for c in text_)
+        # "540 1200 100" style coordinates and counts have only spaces between digit groups.
+        spaced_digits_only = not re.search(r"[+()\-.]", text_)
+        if 10 <= digits <= 13 and not spaced_digits_only:
             hits.append(Hit(*match.span(), "PHONE", "phone-number", "medium", "suspected", match.group(),
                             priority=30))
     return hits
