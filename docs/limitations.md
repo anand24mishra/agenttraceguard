@@ -13,7 +13,9 @@ when installed, is the only independent check and it has its own blind spots.
   characters that is not next to a keyword.
 - Secrets split across lines or JSON records.
 - Obfuscated values: reversed, XOR-ed, hex-escaped, or base64 inside base64 more than one level deep.
-- Secrets inside images (screenshots in the trace) or other binary payloads. Image data is skipped.
+- Secrets inside images (screenshots in the trace) or other binary payloads. Embedded images and PDFs
+  are not decoded or OCR-ed. They are counted as `ATTACHMENT` and flagged for review; `--strict`
+  replaces them with a placeholder.
 - Secrets in entropy tokens next to a `/`, `&`, `?` or `%`, because those are almost always paths
   and signed URL parameters.
 - Names, addresses, employer, customer data and project names in free text.

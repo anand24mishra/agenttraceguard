@@ -36,6 +36,8 @@ class ClaudeAdapter(Adapter):
             return "opaque"
         if keys[-1:] == ["data"] and "source" in keys:
             return "attachment"  # base64 image or document
+        if keys[-2:] == ["file", "base64"] and "tooluseresult" in keys:
+            return "attachment"  # the Read tool returns images as base64 here
         if "tooluseresult" in keys:
             return "tool_output"
         if "message" in keys and "content" in keys:

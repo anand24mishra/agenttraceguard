@@ -63,6 +63,13 @@ def test_tool_results_are_tool_output():
     assert found[("toolUseResult", "stdout")] == "tool_output"
 
 
+def test_image_read_results_are_attachments():
+    record = {"type": "user", "toolUseResult": {"type": "image", "file": {"base64": "QUJD" * 200, "type": "image/png"}}}
+    found = kinds(record)
+    assert found[("toolUseResult", "file", "base64")] == "attachment"
+    assert found[("toolUseResult", "file", "type")] == "tool_output"
+
+
 def test_tool_events_link_calls_to_results():
     adapter = get_adapter("claude")
     assert adapter.tool_events(ASSISTANT) == [("call", "toolu_01", "pytest -q")]

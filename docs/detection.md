@@ -23,6 +23,7 @@ Categories, as they appear in placeholders (`[REDACTED_<CATEGORY>_001]`) and rep
 | `ENV_VALUE` | medium | `USER=`, `HOSTNAME=`, and every non-benign value in an `env`-style dump | context |
 | `COMMAND_OUTPUT` | high | output of `printenv`, `cat .env`, `kubectl get secret`, `gh auth token`... | the tool call that produced it |
 | `PRIVATE_CODE` | medium | multi-line source code in tool output, file writes and prompts | heuristic; review only unless `--strict` |
+| `ATTACHMENT` | medium | embedded images, PDFs and `data:` URLs | field type; flagged for review, replaced only with `--strict` |
 
 ## Classification of near-misses
 
