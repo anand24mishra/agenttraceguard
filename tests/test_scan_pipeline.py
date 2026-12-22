@@ -99,3 +99,12 @@ def test_large_session_streams_and_finds_every_planted_secret(tmp_path):
     result, _ = scan([tmp_path])
     assert result["findings"]["unique"] == len(planted)
     assert result["totals"]["lines"] == 30_005
+
+
+def test_group_length_is_the_size_of_the_matched_text_not_its_identity_key(tmp_path):
+    code = "\n".join(["import os", "def run(items):", "    total = 0", "    for i in items:", "        total += i.price",
+                      "    return total", "class A:", "    def b(self):", "        return self.c()", "    def c(self):", "        return 1"] * 3)
+    write_jsonl(tmp_path / "p" / "s.jsonl", [{"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t", "content": code}]}}])
+    result, _ = scan([tmp_path], "claude")
+    assert result["private_code"] == {"unique_blocks": 1, "unique_bytes": len(code)}

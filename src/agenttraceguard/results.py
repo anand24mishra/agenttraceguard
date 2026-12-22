@@ -72,8 +72,9 @@ class Registry:
         fp = self.fingerprint(hit.norm)
         group = self.groups.get(fp)
         if group is None:
-            group = self.groups[fp] = Group(fp, hit.category, set(), hit.severity, hit.status,
-                                            len(hit.norm), shape_of(hit.norm))
+            length = hit.end - hit.start
+            outline = shape_of(hit.value) if length <= 300 else "block"
+            group = self.groups[fp] = Group(fp, hit.category, set(), hit.severity, hit.status, length, outline)
         group.rules.add(hit.rule)
         group.engines.add(hit.engine)
         group.occurrences += 1
